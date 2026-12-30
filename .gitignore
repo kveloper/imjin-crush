@@ -1,0 +1,31 @@
+# Godot 4 caches and machine-specific settings. Keep *.import and *.uid.
+.godot/
+/android/
+/.mono/
+/export_credentials.cfg
+/override.cfg
+/.build/
+/build/
+
+# Legacy Web export in the repository root
+/index.html
+/index*.js
+/index*.png
+/index.wasm
+/index.pck
+/logo.png
+
+# Local tools and temporary files
+.vscode/
+.idea/
+.venv/
+__pycache__/
+*.pyc
+*.tmp
+*.log
+*.bak
+*~
+.env
+.env.*
+.DS_Store
+Thumbs.db

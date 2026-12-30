@@ -1,0 +1,74 @@
+name: Deploy Godot Web to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# Finish an active deployment and keep only the latest pending run.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Godot and the single-threaded Web template
+        env:
+          GODOT_VERSION: '4.7.2'
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          base="https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable"
+          curl -fsSL --retry 3 "$base&platform=linux.64&slug=linux.x86_64.zip" -o godot.zip
+          curl -fsSL --retry 3 "$base&platform=templates&slug=export_templates.tpz" -o templates.tpz
+          unzip -q godot.zip
+          install -Dm755 "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$RUNNER_TEMP/bin/godot"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$templates"
+          unzip -qj templates.tpz templates/web_nothreads_release.zip -d "$templates"
+          "$RUNNER_TEMP/bin/godot" --version
+
+      - name: Import, export and check Web files
+        shell: pwsh
+        run: ./tests/build.ps1 -Godot godot -WebOnly
+
+      - name: Run game input and combat tests
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          godot --headless -s tests/play.gd | tee "$RUNNER_TEMP/play.log"
+          grep -q 'PASS .* exchanges' "$RUNNER_TEMP/play.log"
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/web/imjin-crush
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
